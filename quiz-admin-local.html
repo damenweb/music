@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Админка - Quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root { --gold:#D4AF37; --silver:#B0B0B0; --bronze:#A0522D; --dark-bg:#121212; --panel-bg:#1e1e1e; --text-color:#fff; --accent:#0078d4; --border:#333; --danger:#c62828; --answered:#0d558c; --skipped:#444; }
+* { box-sizing:border-box; }
+body { font-family:Roboto,sans-serif; background:var(--dark-bg); color:var(--text-color); margin:0; display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+#gsheets-url { background:transparent; border:1px solid var(--border); color:#ccc; padding:6px; text-align:center; width:137px; }
+.btn-sm { background:transparent; border:1px solid var(--border); color:#ccc; padding:5px 12px; cursor:pointer; font-size:12px; text-transform:uppercase; border-radius:3px; transition:.2s; width:137px; }
+.btn-sm:hover { background:#333; color:white; border-color:#555; }
+.btn-red { border-color:var(--danger); color:var(--danger); }
+.btn-red:hover { background:rgba(198,40,40,.1); }
+.header-info { height:120px; display:flex; align-items:center; justify-content:space-between; padding:0 20px; border-bottom:1px solid var(--border); background:#161616; }
+.song-counter { font-size:24px; font-weight:300; height:120px; line-height:120px; text-align:center; flex-shrink:0; }
+.status-display { flex:1; text-align:center; font-size:28px; font-weight:bold; letter-spacing:2px; color:var(--accent); text-transform:uppercase; }
+.timer-wrapper { position:relative; width:100px; height:100px; display:flex; justify-content:center; align-items:center; flex-shrink:0; }
+.timer-svg { width:100px; height:100px; transform:rotate(-90deg); }
+.timer-circle { fill:none; stroke:var(--accent); stroke-width:6; stroke-dasharray:283; stroke-dashoffset:283; transition:stroke-dashoffset 1s linear; }
+.timer-text { position:absolute; font-size:32px; font-family:monospace; font-weight:bold; color:white; }
+.main-container { display:flex; flex:1; overflow:hidden; }
+.controls-section { width:20%; min-height:50vh; min-width:320px; border-right:1px solid var(--border); padding:0 20px 20px; display:flex; flex-direction:column; align-items:center; background:#181818; overflow-y:auto; }
+.play-buttons { display:flex; gap:15px; justify-content:center; width:100%; }
+.btn-play { width:80px; height:80px; border-radius:50%; border:none; font-weight:bold; font-size:30px; color:white; cursor:pointer; transition:transform .1s; display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 4px 6px rgba(0,0,0,.3); opacity:.4; flex-shrink:0; }
+.btn-play:hover { opacity:.8; }
+.btn-play.active { opacity:1; outline:3px solid white; animation:pulse 1.5s infinite; }
+@keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(255,255,255,.7); } 70% { box-shadow:0 0 0 10px rgba(255,255,255,0); } 100% { box-shadow:0 0 0 0 rgba(255,255,255,0); } }
+.nav-buttons { display:flex; width:100%; gap:10px; margin-top:20px; }
+.btn-nav { flex:1; padding:10px 0; background:#333; color:white; border:none; border-radius:4px; cursor:pointer; font-weight:bold; }
+.btn-nav:hover { background:#444; }
+.info-table-container { width:100%; margin-top:auto; background:#222; padding:10px; border-radius:8px; border:1px solid #333; }
+.info-table { width:100%; border-collapse:collapse; font-size:16px; color:#ccc; }
+.info-table th { text-align:center; border-bottom:1px solid #333; padding:4px; color:#888; }
+.info-table td { padding:4px; border-bottom:1px solid #333; }
+.info-table tr:last-child td { border-bottom:none; }
+.table-section { width:80%; padding:0; overflow-y:auto; background:var(--panel-bg); }
+.unified-table { width:100%; border-collapse:collapse; font-size:16px; }
+.unified-table th { background:#252525; position:sticky; top:0; padding:5px; font-size:16px; text-align:center; border-bottom:1px solid #333; z-index:10; font-weight:500; color:#aaa; }
+.unified-table td { padding:3px 5px; border-bottom:1px solid #333; vertical-align:middle; }
+.player-row { background:#1e1e1e; transition:background .3s; height:60px; }
+.player-row.answered { background:var(--answered)!important; opacity:1; }
+.player-row.skipped { background:var(--skipped)!important; opacity:.7; }
+.player-row.done-song { background:#3e2723!important; opacity:.6; }
+.ans-cell { min-width:150px; position:relative; }
+.ans-block { display:block; margin-bottom:0; padding:0; border-radius:4px; min-height:24px; font-weight:500; overflow-wrap:anywhere; }
+.ans-block.hidden-text { background:var(--answered)!important; color:var(--answered)!important; user-select:none; overflow:hidden; white-space:nowrap; width:100%; }
+.eval-actions { display:flex; gap:4px; justify-content:center; align-items:center; flex-wrap:wrap; }
+.btn-eval { padding:4px 8px; border:none; border-radius:2px; font-size:13px; font-weight:bold; cursor:pointer; color:white; min-width:45px; opacity:.6; transition:.2s; }
+.btn-eval:hover { opacity:1; transform:scale(1.05); }
+.btn-eval.selected { opacity:1; box-shadow:inset 0 0 5px white,inset 0 0 0 1px white; border:none; }
+.be-yes { background:#2e7d32; } .be-part { background:#f9a825; } .be-undo { background:#555; }
+#settings-overlay { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:800px; max-width:96vw; overflow:auto; background:#222; border:1px solid #333; box-shadow:0 10px 30px rgba(0,0,0,.5); z-index:5000; padding:20px; border-radius:8px; }
+.settings-table { width:100%; border-collapse:collapse; margin-top:10px; }
+.settings-table th,.settings-table td { padding:8px; border:1px solid #333; text-align:center; font-size:13px; width:50px; }
+.settings-table input { width:50px; background:#111; border:1px solid #555; color:white; text-align:center; padding:4px; }
+input::-webkit-outer-spin-button,input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+#info-table-body td span { display:inline-flex; align-items:center; justify-content:center; height:24px; line-height:1; padding:2px 6px; min-width:50px; }
+.setup { display:flex; flex-direction:column; gap:7px; justify-content:center; margin-top:auto; }
+.setup .row { display:flex; gap:4px; }
+.score-input { width:60px; height:24px; font-size:16px; font-weight:600; text-align:center; background:linear-gradient(180deg,#1e1e1e,#121212); color:#f1f1f1; border:0; border-radius:6px; padding:6px 4px; outline:none; }
+.local-label { font-size:11px; color:#888; text-align:center; margin-top:4px; }
+#player-api-container { position:fixed; left:-10000px; top:0; width:200px; height:200px; pointer-events:none; }
+</style>
+</head>
+<body>
+<input type="file" id="excel-file" hidden accept=".xlsx,.xls">
+<div class="main-container">
+<div class="controls-section">
+    <div class="song-counter" id="track-counter">Песня 0 / 0</div>
+    <div class="play-buttons">
+        <button id="btn-lvl-0" class="btn-play" style="background:var(--gold)" onclick="manualStart(0)"><span>1</span></button>
+        <button id="btn-lvl-1" class="btn-play" style="background:var(--silver)" onclick="manualStart(1)"><span>2</span></button>
+        <button id="btn-lvl-2" class="btn-play" style="background:var(--bronze)" onclick="manualStart(2)"><span>3</span></button>
+    </div>
+    <div class="nav-buttons">
+        <button class="btn-nav" onclick="changeTrack(-1)">PREV</button>
+        <button class="btn-nav" style="background:var(--accent)" onclick="forceReveal()">ОТВЕТ</button>
+        <button class="btn-nav" onclick="changeTrack(1)">NEXT</button>
+    </div>
+    <div class="info-table-container">
+        <table class="info-table"><thead><tr><th>Раунд</th><th>Артист</th><th>Песня</th><th>Комбо</th></tr></thead><tbody id="info-table-body"></tbody></table>
+    </div>
+    <div class="info-table-container">
+        <table class="info-table" style="font-size:14px"><tbody>
+            <tr><td align="center" colspan="2" style="color:#888"><b>ИСПОЛНИТЕЛЬ / ИСПОЛНИТЕЛИ</b></td></tr>
+            <tr><td>полный перечень</td><td align="right">100% ★</td></tr>
+            <tr><td>только основной</td><td align="right">75% ★</td></tr>
+            <tr><td>только фит</td><td align="right">25% ★</td></tr>
+        </tbody></table>
+        <table class="info-table" style="font-size:14px;margin-top:10px"><tbody>
+            <tr><td align="center" colspan="2" style="color:#888"><b>НАЗВАНИЕ ПЕСНИ</b></td></tr>
+            <tr><td>полное</td><td align="right">100% ★</td></tr>
+            <tr><td>неполное</td><td align="right">50% ★</td></tr>
+        </tbody></table>
+    </div>
+    <div class="setup">
+        <div class="row"><input type="text" id="gsheets-url" placeholder="Google Sheet URL"><button class="btn-sm" onclick="loadFromGSheets()">Load URL</button></div>
+        <div class="row"><button class="btn-sm" onclick="document.getElementById('excel-file').click()">Загрузить Excel</button><button class="btn-sm" onclick="toggleSettings()">Настройки</button></div>
+        <div class="row"><button class="btn-sm" onclick="addTestPlayers(10)">Тестовые игроки</button><button class="btn-sm" onclick="addLocalPlayer()">+ Игрок</button></div>
+        <div class="local-label">LOCAL MODE · без подключения к базе</div>
+    </div>
+    <div id="settings-overlay">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <h3>Настройки раундов</h3>
+            <div style="display:flex;gap:8px"><button class="btn-sm btn-red" onclick="restoreDefaultSettings()">Сбросить на Default</button><button class="btn-sm" onclick="toggleSettings()">Закрыть</button></div>
+        </div>
+        <table class="settings-table"><thead><tr><th>Раунд</th><th>Звук (сек)</th><th>Таймер (сек)</th><th>Артист (очки)</th><th>Коэф. 1</th><th>Коэф. 2</th><th>Песня (очки)</th><th>Коэф. 1</th><th>Коэф. 2</th><th>Комбо (%)</th></tr></thead><tbody id="settings-tbody"></tbody></table>
+        <p style="font-size:12px;color:#888;margin-top:10px">* Настройки сохраняются автоматически в этом браузере</p>
+    </div>
+</div>
+<div class="table-section">
+    <div class="header-info"><div class="status-display" id="status-display">ОЖИДАНИЕ</div><div class="timer-wrapper"><svg class="timer-svg"><circle class="timer-circle" id="timer-circle" cx="50" cy="50" r="45"></circle></svg><div class="timer-text" id="timer-display">00</div></div></div>
+    <table class="unified-table"><thead><tr><th style="width:12%">Игрок</th><th style="width:4%">Очки</th><th style="width:39%">Исполнитель</th><th style="width:39%">Песня</th><th style="width:3%">Раунд</th><th style="width:3%"></th></tr></thead><tbody id="players-table-body"></tbody></table>
+</div>
+</div>
+<div id="player-api-container"><div id="yt-player"></div></div>
+<script>
+'use strict';
+const DEFAULT_SETTINGS = [
+    { dur:3.0,timer:23,pArt:80,pSong:100,kArt:.75,kArt2:.25,kSong:.5,kSong2:.2,combo:20 },
+    { dur:6.0,timer:20,pArt:50,pSong:60,kArt:.75,kArt2:.25,kSong:.5,kSong2:.2,combo:15 },
+    { dur:15.0,timer:11,pArt:30,pSong:30,kArt:.75,kArt2:.25,kSong:.5,kSong2:.2,combo:10 }
+];
+const SETTINGS_KEY = 'quiz_local_settings';
+const STATE_KEY = 'quiz_local_state';
+let playlist = [], currentIndex = 0, ytPlayer, youtubeReady = false;
+let players = Object.create(null), onlineUsers = new Set(), sortedPlayerLogins = [];
+let settings = { levels:JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) };
+let activeLevel = -1, currentPhase = 'IDLE';
+let timerId, playTimeout, transitionTimeout, preloadTimeout, timerEndTimestamp = 0;
+let runToken = 0;
+const TIMER_CIRCLE_C = 283;
+const $ = id => document.getElementById(id);
+const freshRound = () => ({artAns:null,songAns:null,stage:null,status:'WAIT',artScore:0,songScore:0});
+function initApp() { loadSettings(); restoreState(); renderSettings(); updateTrackDisplay(); renderTable(); }
+function onYouTubeIframeAPIReady() {
+    ytPlayer = new YT.Player('yt-player', {
+        height:'200',width:'200',playerVars:{autoplay:0,controls:0,disablekb:1,playsinline:1},
+        events:{ onReady:e=>{youtubeReady=true;e.target.setVolume(100);}, onStateChange:onPlayerStateChange, onError:onPlayerError, onAutoplayBlocked:()=>{if(currentPhase==='PRELOAD'){stopLogic();currentPhase='IDLE';activeLevel=-1;highlightLevelBtn(-1);updateStatus('НАЖМИТЕ РАУНД ЕЩЁ РАЗ');saveGlobalState();}} }
+    });
+}
+function onPlayerError(e) {
+    if (!['PRELOAD','PLAYING'].includes(currentPhase)) return;
+    stopLogic(); currentPhase='IDLE'; activeLevel=-1; highlightLevelBtn(-1);
+    updateStatus('ОШИБКА YOUTUBE ('+e.data+')'); saveGlobalState();
+}
+function onPlayerStateChange(event) {
+    if (event.data !== YT.PlayerState.PLAYING || currentPhase !== 'PRELOAD') return;
+    clearTimeout(preloadTimeout);
+    currentPhase='PLAYING'; updateStatus('ОЖИДАНИЕ ОТВЕТОВ');
+    const cfg=settings.levels[activeLevel], token=runToken;
+    startInternalTimer(Math.ceil(cfg.dur)+cfg.timer);
+    playTimeout=setTimeout(()=>{if(token===runToken && ytPlayer)ytPlayer.pauseVideo();},cfg.dur*1000);
+}
+function manualStart(lvl) { startLevelSequence(lvl); }
+function startLevelSequence(lvl) {
+    if(!playlist[currentIndex] || !settings.levels[lvl]) return;
+    if(!youtubeReady) { updateStatus('YOUTUBE ЕЩЁ НЕ ГОТОВ'); return; }
+    const row=playlist[currentIndex], vid=extractVideoId(String(row[0]||''));
+    if(!vid) {updateStatus('НЕКОРРЕКТНАЯ ССЫЛКА YOUTUBE');return;}
+    stopLogic(); activeLevel=lvl; currentPhase='PRELOAD'; updateStatus('ЗАГРУЗКА...');
+    Object.values(players).forEach(p=>{if(p.roundData.status==='SKIP_HINT')p.roundData.status='WAIT';});
+    renderTable(); highlightLevelBtn(lvl); saveGlobalState();
+    const token=runToken;
+    preloadTimeout=setTimeout(()=>{if(token===runToken && currentPhase==='PRELOAD'){stopLogic();currentPhase='IDLE';activeLevel=-1;highlightLevelBtn(-1);updateStatus('YOUTUBE: ПОВТОРИТЕ ЗАПУСК');saveGlobalState();}},15000);
+    ytPlayer.loadVideoById({videoId:vid,startSeconds:Math.max(0,Number(row[3+lvl])||0)});
+}
+function startInternalTimer(seconds) {
+    clearInterval(timerId); seconds=Math.max(0,Math.ceil(seconds));
+    timerEndTimestamp=Date.now()+seconds*1000; saveGlobalState();
+    const token=runToken;
+    const tick=()=>{if(token!==runToken)return;const left=Math.max(0,Math.ceil((timerEndTimestamp-Date.now())/1000));updateTimerVisual(left,seconds);if(left===0){clearInterval(timerId);handleTimerEnd();}};
+    timerId=setInterval(tick,200);tick();
+}
+function updateTimerVisual(val,max) { $('timer-display').innerText=String(val).padStart(2,'0');$('timer-circle').style.strokeDashoffset=max>0?TIMER_CIRCLE_C-(val/max)*TIMER_CIRCLE_C:TIMER_CIRCLE_C; }
+function handleTimerEnd() { if(currentPhase!=='PLAYING')return;timerEndTimestamp=0;checkAutoProgress(true); }
+function checkAutoProgress(timerExpired) {
+    if(!['PLAYING','PRELOAD'].includes(currentPhase)) return;
+    const list=sortedPlayerLogins.filter(k=>players[k]);
+    if(!list.length){if(timerExpired)nextHintOrReveal();return;}
+    const done=p=>['ANS','SKIP_SONG'].includes(p.roundData.status);
+    if(list.every(k=>done(players[k]))){forceReveal();return;}
+    if(timerExpired||list.every(k=>done(players[k])||players[k].roundData.status==='SKIP_HINT'))nextHintOrReveal();
+}
+function nextHintOrReveal() {
+    if(!['PLAYING','PRELOAD'].includes(currentPhase))return;
+    if(activeLevel>=0&&activeLevel<2){const next=activeLevel+1;stopLogic();currentPhase='TRANSITION';saveGlobalState();transitionTimeout=setTimeout(()=>startLevelSequence(next),500);}
+    else forceReveal();
+}
+function forceReveal() {
+    if(!playlist[currentIndex])return;
+    stopLogic();currentPhase='REVEALED';activeLevel=-1;highlightLevelBtn(-1);
+    const row=playlist[currentIndex];updateStatus(`${row[1]||'???'} — ${row[2]||'???'}`);saveGlobalState();renderTable();
+}
+function stopLogic() {
+    runToken++;clearTimeout(playTimeout);clearTimeout(transitionTimeout);clearTimeout(preloadTimeout);clearInterval(timerId);
+    timerEndTimestamp=0;if(youtubeReady&&ytPlayer)ytPlayer.pauseVideo();updateTimerVisual(0,1);
+}
+// Один расчёт для отображения и для переноса очков в общий счёт.
+function roundPoints(rd) {
+    const as=Number(rd.artScore)||0,ss=Number(rd.songScore)||0;
+    const cfg=settings.levels[rd.stage]||settings.levels[0];
+    const combo=rd.status==='ANS'&&as>0&&ss>0?cfg.combo:0;
+    return Math.floor((as+ss)*(1+combo/100));
+}
+function changeTrack(dir) {
+    const n=currentIndex+dir;if(n<0||n>=playlist.length)return;
+    Object.values(players).forEach(p=>{p.totalScore=Number((p.totalScore+roundPoints(p.roundData)).toFixed(2));p.roundData=freshRound();});
+    sortedPlayerLogins=Object.keys(players).sort((a,b)=>players[b].totalScore-players[a].totalScore);
+    stopLogic();currentIndex=n;activeLevel=-1;currentPhase='IDLE';highlightLevelBtn(-1);updateStatus('ОЖИДАНИЕ');updateTrackDisplay();renderTable();saveGlobalState();
+    if(dir>0)transitionTimeout=setTimeout(()=>manualStart(0),1000);
+}
+function updateTrackDisplay() {$('track-counter').innerText=`Песня ${playlist.length?currentIndex+1:0} / ${playlist.length}`;}
+function updateStatus(text) {$('status-display').innerText=text;}
+function highlightLevelBtn(lvl){document.querySelectorAll('.btn-play').forEach(b=>b.classList.remove('active'));if(lvl>=0&&$('btn-lvl-'+lvl))$('btn-lvl-'+lvl).classList.add('active');}
+$('excel-file').addEventListener('change',async e=>{
+    const file=e.target.files[0];if(!file)return;
+    try{if(typeof XLSX==='undefined')throw Error('Библиотека Excel не загружена');parseExcel(XLSX.read(await file.arrayBuffer(),{type:'array'}));}
+    catch(err){alert('Ошибка загрузки Excel: '+err.message);}finally{e.target.value='';}
+});
+async function loadFromGSheets(){
+    let url=$('gsheets-url').value.trim();if(!url)return;
+    try{
+        const u=new URL(url);const m=u.pathname.match(/^\/spreadsheets\/d\/([^/]+)/);
+        if(u.hostname==='docs.google.com'&&m&&m[1]!=='e'&&!u.pathname.endsWith('/export')){const gid=u.searchParams.get('gid')||new URLSearchParams(u.hash.slice(1)).get('gid')||'0';url=`https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${encodeURIComponent(gid)}`;}
+        const r=await fetch(url);if(!r.ok)throw Error('HTTP '+r.status);const t=await r.text();if(/^\s*<!doctype html|^\s*<html/i.test(t))throw Error('Нужна открытая CSV-ссылка');
+        parseExcel(XLSX.read(t,{type:'string'}));
+    }catch(err){alert('Ошибка загрузки CSV: '+err.message);}
+}
+function parseExcel(wb){
+    const raw=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
+    const rows=raw.filter(r=>r[0]&&String(r[0]).includes('http'));
+    if(!rows.length){alert('Не найдено ни одной песни со ссылкой в первом столбце');return;}
+    stopLogic();playlist=rows;currentIndex=0;activeLevel=-1;currentPhase='IDLE';
+    Object.values(players).forEach(p=>p.roundData=freshRound());
+    highlightLevelBtn(-1);updateStatus('ОЖИДАНИЕ');updateTrackDisplay();renderTable();saveGlobalState();
+}
+function extractVideoId(u){return u.match(/(?:[?&]v=|youtu\.be\/|\/embed\/|\/shorts\/|\/live\/)([0-9A-Za-z_-]{11})(?![0-9A-Za-z_-])/)?.[1];}
+// Локальные игроки: ответы вводятся ведущим, сетевых запросов нет.
+function createLocalPlayer(login){if(!login||Object.hasOwn(players,login))return false;players[login]={totalScore:0,lastSeen:Date.now(),roundData:freshRound()};onlineUsers.add(login);sortedPlayerLogins.push(login);return true;}
+function addTestPlayers(count=10){for(let i=1;i<=count;i++)createLocalPlayer('Игрок '+i);renderTable();saveGlobalState();}
+function addLocalPlayer(){const name=prompt('Имя игрока');if(name===null||!name.trim())return;if(!createLocalPlayer(name.trim())){alert('Игрок уже существует');return;}renderTable();saveGlobalState();}
+function enterLocalAnswer(login){
+    if(!players[login]||!playlist[currentIndex]){alert('Сначала загрузите плейлист');return;}
+    const rd=players[login].roundData;
+    const art=prompt('Исполнитель — '+login,rd.artAns??'');if(art===null)return;
+    const song=prompt('Песня — '+login,rd.songAns??'');if(song===null)return;
+    const choice=prompt('Раунд ответа (1, 2 или 3)',String((rd.stage??(activeLevel>=0?activeLevel:0))+1));if(choice===null)return;
+    const stage=Number(choice)-1;if(![0,1,2].includes(stage)){alert('Укажите раунд 1, 2 или 3');return;}
+    Object.assign(rd,{artAns:art,songAns:song,stage,status:'ANS',artScore:0,songScore:0});renderTable();saveGlobalState();checkAutoProgress(false);
+}
+function renderTable(){
+    const tbody=$('players-table-body');tbody.replaceChildren();
+    for(const login of sortedPlayerLogins.filter(l=>players[l])){
+        const p=players[login],rd=p.roundData,isOnline=onlineUsers.has(login),showContent=currentPhase==='REVEALED'&&rd.status==='ANS';
+        const cfg=settings.levels[rd.stage]||settings.levels[0],tr=document.createElement('tr');tr.className='player-row';
+        if(!isOnline)tr.classList.add('offline');if(rd.status==='ANS')tr.classList.add('answered');else if(rd.status==='SKIP_HINT')tr.classList.add('skipped');else if(rd.status==='SKIP_SONG')tr.classList.add('done-song');
+        const cell=()=>{const td=tr.insertCell();td.align='center';return td;};
+        const name=cell(),b=document.createElement('b');b.textContent=login;name.append(b,' ');const dot=document.createElement('small');dot.textContent='●';dot.style.color=isOnline?'#2e7d32':'#555';name.append(dot);name.title='Двойной клик — ввести ответ игрока';name.style.cursor='pointer';name.ondblclick=()=>enterLocalAnswer(login);
+        const score=cell(),input=document.createElement('input');input.type='number';input.step='any';input.className='score-input';input.value=Number((p.totalScore+roundPoints(rd)).toFixed(2));input.onchange=()=>manualEditTotal(login,input.value);score.append(input);
+        const answerCell=(type,answer,maxPts,k1,k2)=>{
+            const td=cell();td.className='ans-cell';td.title='Двойной клик — ввести ответ';td.ondblclick=()=>enterLocalAnswer(login);
+            const block=document.createElement('div');block.className='ans-block';if(!showContent&&rd.status==='ANS'){block.classList.add('hidden-text');block.textContent='ОТВЕТ ПРИНЯТ';}else block.textContent=answer||(rd.status.includes('SKIP')?'SKIP':'---');td.append(block);
+            if(!showContent)return;
+            const actions=document.createElement('div');actions.className='eval-actions';const currentVal=type==='art'?rd.artScore:rd.songScore;
+            const btn=(label,val,cls,color)=>{const el=document.createElement('button');el.className='btn-eval '+cls+(currentVal===val&&val!==0?' selected':'');el.textContent=label;if(color)el.style.background=color;el.onclick=()=>setScore(login,type,val);el.ondblclick=e=>e.stopPropagation();actions.append(el);};
+            btn('+'+maxPts,Number(maxPts.toFixed(2)),'be-yes');btn('×'+k1,Number((maxPts*k1).toFixed(2)),'be-part');if(type==='art')btn('×'+k2,Number((maxPts*k2).toFixed(2)),'be-part','#ce93d8');btn('0',0,'be-undo');td.append(actions);
+        };
+        answerCell('art',rd.artAns,cfg.pArt,cfg.kArt,cfg.kArt2);answerCell('song',rd.songAns,cfg.pSong,cfg.kSong,cfg.kSong2);
+        const stage=cell();stage.style.fontWeight='bold';stage.textContent=rd.stage!==null?rd.stage+1:'-';
+        const remove=cell(),button=document.createElement('button');button.textContent='❌';button.style.cssText='color:#c62828;border:none;background:none;font-weight:bold;cursor:pointer';button.onclick=()=>removePlayer(login);remove.append(button);tbody.append(tr);
+    }
+}
+function setScore(login,type,val){if(!players[login])return;players[login].roundData[type==='art'?'artScore':'songScore']=Number(val)||0;renderTable();saveGlobalState();}
+function manualEditTotal(login,val){const n=Number(val);if(!players[login]||val===''||!Number.isFinite(n)){renderTable();return;}players[login].totalScore=n;players[login].roundData.artScore=0;players[login].roundData.songScore=0;renderTable();saveGlobalState();}
+function removePlayer(login){delete players[login];onlineUsers.delete(login);sortedPlayerLogins=sortedPlayerLogins.filter(l=>l!==login);saveGlobalState();renderTable();}
+function toggleSettings() {const el=$('settings-overlay');el.style.display=el.style.display==='block'?'none':'block';}
+function renderSettings(){
+    const tbody=$('settings-tbody');tbody.replaceChildren();
+    const fields=['dur','timer','pArt','kArt','kArt2','pSong','kSong','kSong2','combo'];
+    settings.levels.forEach((lvl,i)=>{const tr=tbody.insertRow();tr.insertCell().textContent=i+1;for(const key of fields){const input=document.createElement('input');input.type='number';input.step='any';input.min='0';input.value=lvl[key];input.onchange=()=>updateSet(i,key,input.value);tr.insertCell().append(input);}});renderInfoTable();
+}
+function renderInfoTable(){
+    const tbody=$('info-table-body');tbody.innerHTML='';const colors=['var(--gold)','var(--silver)','var(--bronze)'];
+    settings.levels.forEach((lvl,i)=>{const tr=tbody.insertRow();[i+1,'★'+lvl.pArt,'★'+lvl.pSong,'+'+lvl.combo+'%'].forEach((value,j)=>{const td=tr.insertCell();td.align='center';if(j)td.style.color=colors[i];const span=document.createElement('span'),b=document.createElement('b');b.textContent=value;span.append(b);td.append(span);});});
+}
+function updateSet(idx,key,val){const n=Number(val);if(val===''||!Number.isFinite(n)||n<0){renderSettings();return;}settings.levels[idx][key]=n;saveSettings();renderInfoTable();renderTable();}
+function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));}catch(e){console.error('Ошибка сохранения настроек:',e);}}
+function restoreDefaultSettings(){if(confirm('Сбросить настройки?')){settings.levels=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));renderSettings();renderTable();saveSettings();}}
+function loadSettings(){try{const data=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'null');if(Array.isArray(data?.levels)&&data.levels.length===3){settings.levels=DEFAULT_SETTINGS.map((def,i)=>Object.fromEntries(Object.entries(def).map(([k,v])=>[k,typeof data.levels[i]?.[k]==='number'&&Number.isFinite(data.levels[i][k])&&data.levels[i][k]>=0?data.levels[i][k]:v])));}}catch(e){console.error('Ошибка загрузки настроек:',e);}}
+function saveGlobalState(){try{localStorage.setItem(STATE_KEY,JSON.stringify({playlist,scores:players,current_index:currentIndex,active_level:activeLevel,current_phase:currentPhase,timer_end_ts:timerEndTimestamp,sorted_logins:sortedPlayerLogins}));}catch(e){console.error('Ошибка сохранения игры:',e);}}
+function restoreState(){
+    try{const data=JSON.parse(localStorage.getItem(STATE_KEY)||'null');if(!data)return;
+        playlist=Array.isArray(data.playlist)?data.playlist:[];currentIndex=Math.max(0,Math.min(playlist.length-1,Number(data.current_index)||0));
+        players=Object.assign(Object.create(null),data.scores||{});
+        Object.keys(players).forEach(k=>{players[k].totalScore=Number(players[k].totalScore)||0;players[k].roundData={...freshRound(),...players[k].roundData};onlineUsers.add(k);});
+        const savedOrder=Array.isArray(data.sorted_logins)?data.sorted_logins.filter(k=>Object.hasOwn(players,k)):[];
+        sortedPlayerLogins=[...new Set([...savedOrder,...Object.keys(players).sort((a,b)=>players[b].totalScore-players[a].totalScore)])];
+        activeLevel=-1;timerEndTimestamp=0;currentPhase=data.current_phase==='REVEALED'&&playlist[currentIndex]?'REVEALED':'IDLE';
+        if(currentPhase==='REVEALED'){const row=playlist[currentIndex];updateStatus(`${row[1]||'???'} — ${row[2]||'???'}`);}else updateStatus('ОЖИДАНИЕ');
+    }catch(e){console.error('Ошибка восстановления игры:',e);}
+}
+initApp();
+</script>
+<script src="https://www.youtube.com/iframe_api" async></script>
+</body>
+</html>
